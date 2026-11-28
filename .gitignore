@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.idea/
+data/raw/*
+data/clean/*
+data/results/*
+!data/*/.gitkeep
+checkpoints/
+*.log
+.env
