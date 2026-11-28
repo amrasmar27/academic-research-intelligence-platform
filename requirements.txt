@@ -1,0 +1,4 @@
+# Python is used ONLY for the Streamlit UI. All processing is Scala + Spark.
+streamlit==1.39.0
+plotly==5.24.1
+python-dotenv==1.0.1
