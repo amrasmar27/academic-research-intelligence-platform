@@ -1,4 +1,8 @@
-# Run in PowerShell AS ADMINISTRATOR. Restart the PC if WSL asks for it.
-winget install -e --id Docker.DockerDesktop
-wsl --install -d Ubuntu
-Write-Host "Restart if asked, open Ubuntu once to create a user, then run scripts/2-setup-wsl.sh inside Ubuntu."
+# Environment check for Windows: Java and Docker only. Run in PowerShell.
+Write-Host "== Java (expected: 21) =="
+java -version
+
+Write-Host ""
+Write-Host "== Docker =="
+docker --version
+docker ps
