@@ -107,3 +107,4 @@ checkpoints/
 .metals/
 project/target/
 project/project/
+.bloop/
