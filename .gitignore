@@ -98,3 +98,12 @@ Desktop.ini
 target/
 celerybeat-schedule*
 celerybeat.pid
+
+# ==========================================
+# Spark / SBT / Scala
+# ==========================================
+checkpoints/
+.bsp/
+.metals/
+project/target/
+project/project/
