@@ -22,6 +22,7 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.15.1
     container_name: arxivpulse-es
+    hostname: arxivpulse-es
     ports:
       - "9200:9200"
     environment:
