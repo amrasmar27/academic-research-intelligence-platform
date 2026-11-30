@@ -108,3 +108,6 @@ checkpoints/
 project/target/
 project/project/
 .bloop/
+
+# Local Spark Metastore
+/metastore_db/
