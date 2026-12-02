@@ -10,6 +10,7 @@ lazy val root = (project in file("."))
     libraryDependencies ++= Seq(
       // Apache Spark
       "org.apache.spark" %% "spark-sql" % "4.0.1",
+      "org.apache.spark" %% "spark-mllib" % "4.0.1",
       "org.apache.spark" %% "spark-sql-kafka-0-10" % "4.0.1",
 
       // Apache Kafka
