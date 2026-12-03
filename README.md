@@ -156,7 +156,15 @@ sbt compile
 sbt "runMain <MainClassName>"
 ```
 
-### 3. Run the Streamlit UI
+### 3. Run the search service
+
+The Streamlit pages get their search results from a small Scala service (see `docs/search-api.md`). Start it in its own terminal while Elasticsearch is running:
+
+```
+sbt "runMain SearchServer"
+```
+
+### 4. Run the Streamlit UI
 
 ```
 python -m venv .venv
