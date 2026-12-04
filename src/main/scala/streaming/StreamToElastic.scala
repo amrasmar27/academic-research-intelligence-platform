@@ -51,6 +51,7 @@ object StreamToElastic {
       .master("local[*]")
       .getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
+    spark.streams.addListener(new PipelineMetrics("stream-papers"))
 
     // 1) Read from Kafka
     val raw = spark.readStream
