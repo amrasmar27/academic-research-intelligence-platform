@@ -314,66 +314,6 @@ h1, h2, h3, h4 {{
     font-weight: 700;
 }}
 
-.status-card {{
-    background: {WHITE};
-    border: 1px solid {LINE};
-    border-radius: 13px;
-    padding: 17px;
-    min-height: 143px;
-    box-shadow: 0 3px 12px rgba(11,31,58,0.025);
-}}
-
-.status-head {{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-}}
-
-.status-icon {{
-    width: 33px;
-    height: 33px;
-    border-radius: 9px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: {BLUE_LIGHT};
-    color: {BLUE};
-    font-size: 0.9rem;
-    font-weight: 800;
-}}
-
-.status-pill {{
-    border-radius: 20px;
-    padding: 5px 9px;
-    font-size: 0.61rem;
-    font-weight: 750;
-    white-space: nowrap;
-}}
-
-.status-done {{
-    background: #087A55;
-    color: #FFFFFF;
-}}
-
-.status-pending {{
-    background: #946200;
-    color: #FFFFFF;
-}}
-
-.status-card h4 {{
-    color: {NAVY};
-    font-size: 0.91rem;
-    margin: 12px 0 5px 0;
-}}
-
-.status-card p {{
-    color: #526278;
-    font-size: 0.75rem;
-    line-height: 1.5;
-    margin: 0;
-}}
-
 .live-card {{
     background: #FFFFFF;
     border: 1px solid #D5E0EC;
@@ -507,21 +447,6 @@ def metric(label, value, note, symbol):
         </div>
         <div class="metric-value">{value}</div>
         <div class="metric-note">{note}</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-def status_card(name, description, status, done, symbol):
-    css = "status-done" if done else "status-pending"
-
-    st.markdown(f"""
-    <div class="status-card">
-        <div class="status-head">
-            <div class="status-icon">{symbol}</div>
-            <span class="status-pill {css}">{status}</span>
-        </div>
-        <h4>{name}</h4>
-        <p>{description}</p>
     </div>
     """, unsafe_allow_html=True)
 
@@ -841,95 +766,6 @@ st.markdown("""
 st.caption(
     "Architecture overview — this diagram represents the planned platform flow, "
     "not live connection status."
-)
-
-
-# ==================================================
-# COMPONENT STATUS
-# ==================================================
-
-section(
-    "Infrastructure & Components",
-    "Implementation progress based on completed code and successful integration tests."
-)
-
-components = [
-    (
-        "Dataset Cleaning",
-        "Scala data cleaning, validation and duplicate removal.",
-        "IMPLEMENTED",
-        True,
-        "01"
-    ),
-    (
-        "Data Profile",
-        "Dataset statistics generated and exported to JSON.",
-        "IMPLEMENTED",
-        True,
-        "02"
-    ),
-    (
-        "Kafka Producer",
-        "Scala producer implementation is available.",
-        "IMPLEMENTED",
-        True,
-        "03"
-    ),
-    (
-        "Kafka Broker",
-        "Kafka broker started successfully and accepted producer messages.",
-        "IMPLEMENTED",
-        True,
-        "04"
-    ),
-    (
-        "Structured Streaming",
-        "StreamToElastic successfully consumed Kafka messages and indexed them in Elasticsearch.",
-        "IMPLEMENTED",
-        True,
-        "05"
-    ),
-    (
-        "Elasticsearch",
-        "Elasticsearch index created, populated and verified through the Count API.",
-        "IMPLEMENTED",
-        True,
-        "06"
-    ),
-    (
-        "BM25 Search",
-        "Scala search API tested successfully with text queries and category/year filters.",
-        "IMPLEMENTED",
-        True,
-        "07"
-    ),
-    (
-        "MinHash",
-        "Similarity signature generation. Implementation and evaluation still need verification.",
-        "TO BE DETERMINED",
-        False,
-        "08"
-    ),
-    (
-        "LSH",
-        "Candidate retrieval for similar papers. Implementation and evaluation still need verification.",
-        "TO BE DETERMINED",
-        False,
-        "09"
-    ),
-]
-
-for start in range(0, len(components), 3):
-    cols = st.columns(3)
-
-    for col, item in zip(cols, components[start:start + 3]):
-        with col:
-            status_card(*item)
-
-st.caption(
-    "IMPLEMENTED means that the component has been implemented and/or "
-    "successfully verified in the project tests. It does not necessarily mean "
-    "that the service is running continuously."
 )
 
 
