@@ -6,6 +6,7 @@ object CheckDataSplit {
     val spark = SparkSession.builder()
       .appName("CheckDataSplit")
       .master("local[2]")
+      .config("spark.sql.session.timeZone", "UTC")
       .getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
 

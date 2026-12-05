@@ -29,6 +29,7 @@ object PapersProducer {
     val spark = SparkSession.builder()
       .appName("PapersProducer")
       .master("local[2]")
+      .config("spark.sql.session.timeZone", "UTC")
       .getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
 
