@@ -5,7 +5,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from lib import style
+from lib import es, style
 
 style.setup("System Status")
 
@@ -17,14 +17,14 @@ NAVY = "#0B1F3A"
 NAVY_LIGHT = "#193657"
 BLUE = "#2F6FDB"
 BLUE_LIGHT = "#E8F0FE"
-GREEN = "#15966B"
+GREEN = "#087A55"
 GREEN_LIGHT = "#E6F5EF"
 BG = "#F5F8FC"
 WHITE = "#FFFFFF"
 LINE = "#E1E8F0"
 INK = "#1B2A41"
 MUTE = "#718096"
-AMBER = "#B7791F"
+AMBER = "#946200"
 AMBER_LIGHT = "#FFF4DF"
 
 
@@ -168,7 +168,7 @@ h1, h2, h3, h4 {{
 }}
 
 .metric-note {{
-    color: #96A2B2;
+    color: #66758A;
     font-size: 0.72rem;
     margin-top: 5px;
 }}
@@ -345,20 +345,20 @@ h1, h2, h3, h4 {{
 
 .status-pill {{
     border-radius: 20px;
-    padding: 4px 8px;
+    padding: 5px 9px;
     font-size: 0.61rem;
     font-weight: 750;
     white-space: nowrap;
 }}
 
 .status-done {{
-    background: {GREEN_LIGHT};
-    color: {GREEN};
+    background: #087A55;
+    color: #FFFFFF;
 }}
 
 .status-pending {{
-    background: {AMBER_LIGHT};
-    color: {AMBER};
+    background: #946200;
+    color: #FFFFFF;
 }}
 
 .status-card h4 {{
@@ -368,10 +368,39 @@ h1, h2, h3, h4 {{
 }}
 
 .status-card p {{
-    color: {MUTE};
+    color: #526278;
     font-size: 0.75rem;
     line-height: 1.5;
     margin: 0;
+}}
+
+.live-card {{
+    background: #FFFFFF;
+    border: 1px solid #D5E0EC;
+    border-left: 5px solid #087A55;
+    border-radius: 13px;
+    padding: 18px;
+    min-height: 145px;
+    box-shadow: 0 3px 12px rgba(11,31,58,0.05);
+}}
+
+.live-label {{
+    color: #526278;
+    font-size: 0.78rem;
+    font-weight: 700;
+}}
+
+.live-value {{
+    color: #087A55;
+    font-size: 1.35rem;
+    font-weight: 800;
+    margin-top: 12px;
+}}
+
+.live-description {{
+    color: #43546A;
+    font-size: 0.75rem;
+    margin-top: 7px;
 }}
 
 .split-track {{
@@ -398,7 +427,7 @@ h1, h2, h3, h4 {{
 }}
 
 .split-label {{
-    color: {MUTE};
+    color: #526278;
     font-size: 0.74rem;
 }}
 
@@ -416,7 +445,7 @@ h1, h2, h3, h4 {{
 }}
 
 .info-key {{
-    color: {MUTE};
+    color: #526278;
 }}
 
 .info-value {{
@@ -434,7 +463,7 @@ h1, h2, h3, h4 {{
 }}
 
 .quality-name {{
-    color: {MUTE};
+    color: #526278;
     font-size: 0.72rem;
     font-weight: 600;
 }}
@@ -448,7 +477,7 @@ h1, h2, h3, h4 {{
 
 .footer {{
     text-align: center;
-    color: #98A5B5;
+    color: #718096;
     font-size: 0.72rem;
     padding-top: 30px;
 }}
@@ -621,6 +650,85 @@ st.markdown("""
 
 
 # ==================================================
+# LIVE SYSTEM STATUS
+# ==================================================
+
+section(
+    "Live System Status",
+    "Live connection checks for the Scala Search API and Elasticsearch."
+)
+
+try:
+    info = es.health()
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.markdown("""
+        <div class="live-card">
+            <div class="live-label">SCALA SEARCH SERVER</div>
+            <div class="live-value">● ONLINE</div>
+            <div class="live-description">
+                Search API is responding to health requests.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with col2:
+        es_status = str(info["elasticsearch"]).upper()
+        es_color = "#087A55" if es_status == "UP" else "#946200"
+
+        st.markdown(f"""
+        <div class="live-card">
+            <div class="live-label">ELASTICSEARCH</div>
+            <div class="live-value" style="color:{es_color}">
+                ● {html.escape(es_status)}
+            </div>
+            <div class="live-description">
+                Database connection status.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with col3:
+        st.markdown(f"""
+        <div class="live-card">
+            <div class="live-label">INDEXED PAPERS</div>
+            <div class="live-value" style="color:#193657">
+                {info['papers']:,}
+            </div>
+            <div class="live-description">
+                Total documents currently stored in the papers index.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+except es.SearchServiceError as error:
+    st.markdown(f"""
+    <div style="
+        background: #FFF4DF;
+        border: 1px solid #E8C77A;
+        border-left: 5px solid #B7791F;
+        border-radius: 12px;
+        padding: 16px 20px;
+        color: #493510;
+        margin-bottom: 15px;
+    ">
+        <div style="font-weight: 800; font-size: 0.95rem; color: #805500;">
+            ● Search Service Offline
+        </div>
+        <div style="font-size: 0.82rem; margin-top: 7px; color: #493510;">
+            {html.escape(str(error))}
+        </div>
+        <div style="font-size: 0.82rem; margin-top: 7px; color: #493510;">
+            Start the Scala API using:
+            <code style="color: #193657;">sbt "runMain SearchServer"</code>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+# ==================================================
 # LOAD DATA
 # ==================================================
 
@@ -647,17 +755,37 @@ else:
 
 section(
     "Dataset Overview",
-    "A quick summary of the research dataset."
+    "A quick summary of the cleaned research dataset."
 )
 
 if profile:
     columns = st.columns(4)
 
     data_metrics = [
-        ("Total Papers", f"{profile['total_papers']:,}", "Research records", "▤"),
-        ("Data Fields", str(profile["total_columns"]), "Available columns", "▦"),
-        ("Categories", str(profile["categories"]["distinct"]), "Unique categories", "◈"),
-        ("Missing Dates", f"{profile['dates']['missing']:,}", "Submission dates", "✓"),
+        (
+            "Total Papers",
+            f"{profile['total_papers']:,}",
+            "Total research records after cleaning and deduplication.",
+            "▤"
+        ),
+        (
+            "Data Fields",
+            str(profile["total_columns"]),
+            "Number of columns describing each research paper.",
+            "▦"
+        ),
+        (
+            "Categories",
+            str(profile["categories"]["distinct"]),
+            "Number of distinct research categories in the dataset.",
+            "◈"
+        ),
+        (
+            "Missing Dates",
+            f"{profile['dates']['missing']:,}",
+            "Papers without an available submission date.",
+            "✓"
+        ),
     ]
 
     for col, item in zip(columns, data_metrics):
@@ -711,7 +839,8 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 st.caption(
-    "Architecture overview — this diagram does not represent live connection status."
+    "Architecture overview — this diagram represents the planned platform flow, "
+    "not live connection status."
 )
 
 
@@ -721,19 +850,73 @@ st.caption(
 
 section(
     "Infrastructure & Components",
-    "Current implementation progress. Unverified services are marked accordingly."
+    "Implementation progress based on completed code and successful integration tests."
 )
 
 components = [
-    ("Dataset Cleaning", "Scala data cleaning, validation and duplicate removal.", "IMPLEMENTED", True, "01"),
-    ("Data Profile", "Dataset statistics generated and exported to JSON.", "IMPLEMENTED", True, "02"),
-    ("Kafka Producer", "Scala producer implementation is available.", "IMPLEMENTED", True, "03"),
-    ("Kafka Broker", "Broker availability and live connection.", "TO BE DETERMINED", False, "04"),
-    ("Structured Streaming", "Real-time processing pipeline integration.", "TO BE DETERMINED", False, "05"),
-    ("Elasticsearch", "Index health and document availability.", "TO BE DETERMINED", False, "06"),
-    ("BM25 Search", "Search engine and relevance ranking integration.", "TO BE DETERMINED", False, "07"),
-    ("MinHash", "Similarity signature generation.", "TO BE DETERMINED", False, "08"),
-    ("LSH", "Candidate retrieval for similar papers.", "TO BE DETERMINED", False, "09"),
+    (
+        "Dataset Cleaning",
+        "Scala data cleaning, validation and duplicate removal.",
+        "IMPLEMENTED",
+        True,
+        "01"
+    ),
+    (
+        "Data Profile",
+        "Dataset statistics generated and exported to JSON.",
+        "IMPLEMENTED",
+        True,
+        "02"
+    ),
+    (
+        "Kafka Producer",
+        "Scala producer implementation is available.",
+        "IMPLEMENTED",
+        True,
+        "03"
+    ),
+    (
+        "Kafka Broker",
+        "Kafka broker started successfully and accepted producer messages.",
+        "IMPLEMENTED",
+        True,
+        "04"
+    ),
+    (
+        "Structured Streaming",
+        "StreamToElastic successfully consumed Kafka messages and indexed them in Elasticsearch.",
+        "IMPLEMENTED",
+        True,
+        "05"
+    ),
+    (
+        "Elasticsearch",
+        "Elasticsearch index created, populated and verified through the Count API.",
+        "IMPLEMENTED",
+        True,
+        "06"
+    ),
+    (
+        "BM25 Search",
+        "Scala search API tested successfully with text queries and category/year filters.",
+        "IMPLEMENTED",
+        True,
+        "07"
+    ),
+    (
+        "MinHash",
+        "Similarity signature generation. Implementation and evaluation still need verification.",
+        "TO BE DETERMINED",
+        False,
+        "08"
+    ),
+    (
+        "LSH",
+        "Candidate retrieval for similar papers. Implementation and evaluation still need verification.",
+        "TO BE DETERMINED",
+        False,
+        "09"
+    ),
 ]
 
 for start in range(0, len(components), 3):
@@ -742,6 +925,12 @@ for start in range(0, len(components), 3):
     for col, item in zip(cols, components[start:start + 3]):
         with col:
             status_card(*item)
+
+st.caption(
+    "IMPLEMENTED means that the component has been implemented and/or "
+    "successfully verified in the project tests. It does not necessarily mean "
+    "that the service is running continuously."
+)
 
 
 # ==================================================
@@ -774,12 +963,17 @@ if profile:
 
         st.markdown("</div>", unsafe_allow_html=True)
 
+        st.caption(
+            "Each bar represents the number of papers associated with a category. "
+            "Longer bars indicate more papers. A paper may belong to more than one category."
+        )
+
     with right:
         st.markdown("""
         <div class="panel">
             <div class="panel-title">Publication Timeline</div>
             <div class="panel-subtitle">
-                Number of papers by submission year
+                Number of papers by first submission year
             </div>
         """, unsafe_allow_html=True)
 
@@ -799,6 +993,11 @@ if profile:
         </div>
         """, unsafe_allow_html=True)
 
+        st.caption(
+            "Shows how many papers were first submitted in each year. "
+            "It helps identify changes in research publication activity over time."
+        )
+
 
     # ==================================================
     # BATCH VS STREAMING
@@ -806,7 +1005,7 @@ if profile:
 
     section(
         "Data Distribution",
-        "How the dataset is divided between batch and streaming records."
+        "How the dataset is divided according to the Batch loading cutoff."
     )
 
     split = profile["batch_streaming"]
@@ -837,12 +1036,20 @@ if profile:
                 <div class="split-number">{streaming:,}</div>
                 <div class="split-label">
                     <span style="color:#15966B">●</span>
-                    Streaming — {stream_percent:.1f}%
+                    Remaining after Batch cutoff — {stream_percent:.1f}%
                 </div>
             </div>
         </div>
         """,
         unsafe_allow_html=True
+    )
+
+    st.info(
+        "Batch: papers assigned to the historical Batch loading process. "
+        "Remaining after Batch cutoff: papers whose submission dates are after "
+        "the cutoff and are therefore eligible for the Streaming pipeline. "
+        "This second number does not mean that all these papers have already "
+        "been sent to Kafka or processed."
     )
 
 
@@ -880,6 +1087,11 @@ if profile:
 
         st.markdown("</div>", unsafe_allow_html=True)
 
+        st.caption(
+            "Oldest and Latest show the earliest and most recent available "
+            "first-submission dates. Missing dates counts papers without this information."
+        )
+
     with right:
         st.markdown("""
         <div class="panel">
@@ -902,6 +1114,12 @@ if profile:
             """, unsafe_allow_html=True)
 
         st.markdown("</div>", unsafe_allow_html=True)
+
+        st.caption(
+            "Average authors is the mean number of authors per paper. "
+            "Minimum and Maximum show the smallest and largest author counts "
+            "found in a single paper."
+        )
 
 
     # ==================================================
@@ -926,6 +1144,12 @@ if profile:
                 <div class="quality-value">{missing:,}</div>
             </div>
             """, unsafe_allow_html=True)
+
+    st.caption(
+        "Each number represents how many records have a missing value "
+        "in that field. A value of 0 means that all records contain that field. "
+        "These checks help assess the completeness of essential dataset information."
+    )
 
 
 # ==================================================
