@@ -25,6 +25,10 @@ conda-meta/
 data/*
 !data/.gitkeep
 
+# Keep Data Profile JSON
+!data/output/
+!data/output/data_profile.json
+
 # ==========================================
 # Jupyter Notebook
 # ==========================================
