@@ -12,11 +12,16 @@ import scala.collection.mutable
 
 object StreamWindows {
 
-  // Placeholder until Amr's per-category weekly baseline is ready
-  private val PlaceholderBaseline = 100.0
   private val Factor = 2.0
+  private val MinCount = 20
 
-  private def isAlert(count: Long): Boolean = count > Factor * PlaceholderBaseline
+  // category -> average weekly papers (from Amr's batch job)
+  private var baseline: Map[String, Double] = Map()
+
+  private def isAlert(category: String, count: Long): Boolean = {
+    val avg = baseline.getOrElse(category, Double.MaxValue)
+    count >= MinCount && count > Factor * avg
+  }
 
   private val http = HttpClient.newHttpClient()
 
@@ -49,7 +54,7 @@ object StreamWindows {
       val category = r.getString(1)
       val count = r.getLong(2)
 
-      if (category != null && isAlert(count)) {
+      if (category != null && isAlert(category, count)) {
         println(s"ALERT: $category, week $weekStart, count=$count")
         saveAlert(category, weekStart, count)
       }
@@ -65,6 +70,11 @@ object StreamWindows {
     spark.sparkContext.setLogLevel("WARN")
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     spark.streams.addListener(new PipelineMetrics("stream-windows"))
+
+    baseline = spark.read.parquet("data/results/weekly_baseline")
+      .collect()
+      .map(r => r.getString(0) -> r.getDouble(1))
+      .toMap
 
     val raw = spark.readStream
       .format("kafka")
