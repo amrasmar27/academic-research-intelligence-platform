@@ -63,6 +63,7 @@ object StreamWindows {
       .master("local[*]")
       .getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
+    spark.conf.set("spark.sql.session.timeZone", "UTC")
     spark.streams.addListener(new PipelineMetrics("stream-windows"))
 
     val raw = spark.readStream
