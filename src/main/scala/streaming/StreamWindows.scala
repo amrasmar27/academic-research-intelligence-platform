@@ -1,10 +1,61 @@
 package streaming
 
-import org.apache.spark.sql.SparkSession
+import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.apache.spark.sql.functions.{col, from_json, to_timestamp, window}
 import org.apache.spark.sql.types._
+import java.net.URI
+import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+
+import org.apache.kafka.clients.producer.{KafkaProducer, ProducerRecord}
+import java.util.Properties
+import scala.collection.mutable
 
 object StreamWindows {
+
+  // Placeholder until Amr's per-category weekly baseline is ready
+  private val PlaceholderBaseline = 100.0
+  private val Factor = 2.0
+
+  private def isAlert(count: Long): Boolean = count > Factor * PlaceholderBaseline
+
+  private val http = HttpClient.newHttpClient()
+
+  private val props = new Properties()
+  props.put("bootstrap.servers", "localhost:9092")
+  props.put("key.serializer", "org.apache.kafka.common.serialization.StringSerializer")
+  props.put("value.serializer", "org.apache.kafka.common.serialization.StringSerializer")
+  private val producer = new KafkaProducer[String, String](props)
+  private val alerted = mutable.Set[String]()
+
+  private def saveAlert(category: String, weekStart: String, count: Long): Unit = {
+    val id = s"${category}_$weekStart".replace(" ", "_")
+    val json = s"""{"category":"$category","week_start":"$weekStart","count":$count}"""
+    val request = HttpRequest.newBuilder(URI.create("http://localhost:9200/alerts/_doc/" + id))
+      .header("Content-Type", "application/json")
+      .PUT(HttpRequest.BodyPublishers.ofString(json))
+      .build()
+    http.send(request, HttpResponse.BodyHandlers.ofString())
+
+    if (alerted.add(id)) producer.send(new ProducerRecord("papers.alerts", id, json))
+  }
+
+  private def checkAlerts(batchDF: DataFrame): Unit = {
+    val rows = batchDF
+      .select(col("window.start").cast("string"), col("primary_category"), col("count"))
+      .collect()
+
+    rows.foreach { r =>
+      val weekStart = r.getString(0)
+      val category = r.getString(1)
+      val count = r.getLong(2)
+
+      if (category != null && isAlert(count)) {
+        println(s"ALERT: $category, week $weekStart, count=$count")
+        saveAlert(category, weekStart, count)
+      }
+    }
+  }
+
   def main(args: Array[String]): Unit = {
 
     val spark = SparkSession.builder()
@@ -12,11 +63,13 @@ object StreamWindows {
       .master("local[*]")
       .getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
+    spark.conf.set("spark.sql.session.timeZone", "UTC")
+    spark.streams.addListener(new PipelineMetrics("stream-windows"))
 
     val raw = spark.readStream
       .format("kafka")
       .option("kafka.bootstrap.servers", "localhost:9092")
-      .option("subscribe", "test.papers")
+      .option("subscribe", "papers.raw")
       .option("startingOffsets", "earliest")
       .load()
 
@@ -39,9 +92,8 @@ object StreamWindows {
 
     val query = weekly.writeStream
       .outputMode("update")
-      .format("console")
-      .option("truncate", "false")
-      .option("checkpointLocation", "checkpoints/stream-windows")
+      .foreachBatch { (batchDF: DataFrame, batchId: Long) => checkAlerts(batchDF) }
+      .option("checkpointLocation", "checkpoints/stream-windows-alerts")
       .start()
 
     query.awaitTermination()
