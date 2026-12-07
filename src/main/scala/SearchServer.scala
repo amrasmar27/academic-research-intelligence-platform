@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 class BadRequest(message: String) extends Exception(message)
 class NotFound(message: String) extends Exception(message)
 class EsError(message: String) extends Exception(message)
+class Unavailable(message: String) extends Exception(message)
 
 object Json {
   val mapper = new ObjectMapper()
@@ -38,6 +39,8 @@ object Json {
   def txt(s: String): JsonNode = mapper.getNodeFactory.textNode(s)
 
   def num(n: Long): JsonNode = mapper.getNodeFactory.numberNode(n)
+
+  def dbl(d: Double): JsonNode = mapper.getNodeFactory.numberNode(d)
 }
 
 // Sends requests to Elasticsearch (shared by every part that needs it)
@@ -95,7 +98,7 @@ object SearchServer {
 
   // One line per endpoint. Other parts of the project add their own routes here.
   private def route(path: String, params: Map[String, String], es: EsClient, index: String,
-                    api: PaperSearch): JsonNode = path match {
+                    api: PaperSearch, similar: SimilarPapersLookup): JsonNode = path match {
     case "/health" => health(es, index)
     case "/search" =>
       val sort = params.getOrElse("sort", "relevance")
@@ -115,21 +118,27 @@ object SearchServer {
       api.recent(optInt(params, "limit").getOrElse(10), params.get("category").filter(_.nonEmpty))
     case "/categories" => api.categoryCounts(optInt(params, "limit").getOrElse(12))
     case "/years"      => api.years()
+    case "/similar" =>
+      val id = params.getOrElse("id", "")
+      if (id.trim.isEmpty) throw new BadRequest("'id' is required")
+      similar.similarTo(id.trim)
     case _             => throw new NotFound(s"Unknown path $path")
   }
 
   // Runs one request and always answers with JSON
-  private def respond(exchange: HttpExchange, es: EsClient, index: String, api: PaperSearch): Unit = {
+  private def respond(exchange: HttpExchange, es: EsClient, index: String, api: PaperSearch,
+                      similar: SimilarPapersLookup): Unit = {
     val (status, json) =
       try {
         if (exchange.getRequestMethod != "GET") throw new BadRequest("Only GET is supported")
         val uri = exchange.getRequestURI
-        (200, route(uri.getPath, parseQuery(uri.getRawQuery), es, index, api))
+        (200, route(uri.getPath, parseQuery(uri.getRawQuery), es, index, api, similar))
       } catch {
-        case e: BadRequest => (400, obj("error" -> txt(e.getMessage)))
-        case e: NotFound   => (404, obj("error" -> txt(e.getMessage)))
-        case e: EsError    => (503, obj("error" -> txt(e.getMessage)))
-        case e: Exception  => (500, obj("error" -> txt("Server error: " + e.getMessage)))
+        case e: BadRequest  => (400, obj("error" -> txt(e.getMessage)))
+        case e: NotFound    => (404, obj("error" -> txt(e.getMessage)))
+        case e: EsError     => (503, obj("error" -> txt(e.getMessage)))
+        case e: Unavailable => (503, obj("error" -> txt(e.getMessage)))
+        case e: Exception   => (500, obj("error" -> txt("Server error: " + e.getMessage)))
       }
     val bytes = mapper.writeValueAsBytes(json)
     exchange.getResponseHeaders.add("Content-Type", "application/json; charset=utf-8")
@@ -143,13 +152,15 @@ object SearchServer {
     val port  = if (args.length > 0) args(0).toInt else 8080
     val esUrl = if (args.length > 1) args(1) else "http://localhost:9200"
     val index = if (args.length > 2) args(2) else "papers"
+    val similarPath = if (args.length > 3) args(3) else "data/results/similar_papers"
     val es = new EsClient(esUrl)
     val api = new PaperSearch(es, index)
+    val similar = SimilarPapersLookup.load(similarPath)
 
     // Only reachable from this computer
     val server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress, port), 0)
     server.createContext("/", new HttpHandler {
-      override def handle(exchange: HttpExchange): Unit = respond(exchange, es, index, api)
+      override def handle(exchange: HttpExchange): Unit = respond(exchange, es, index, api, similar)
     })
     server.setExecutor(Executors.newFixedThreadPool(8))
     server.start()

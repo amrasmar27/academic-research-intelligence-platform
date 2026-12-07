@@ -16,13 +16,16 @@ Elasticsearch must be running first, then in its own terminal:
 sbt "runMain SearchServer"
 ```
 
-Optional arguments: `SearchServer [port] [esUrl] [index]` (defaults: `8080`, `http://localhost:9200`, `papers`).
+Optional arguments: `SearchServer [port] [esUrl] [index] [similarPath]` (defaults: `8080`, `http://localhost:9200`, `papers`, `data/results/similar_papers`).
 The service only listens on this computer (`http://localhost:8080`). Stop it with Ctrl+C.
+
+At start the service reads the similar papers results (`similarPath`, the Parquet written by `SimilarPapers`) once with a short local Spark job, keeps them in memory, and stops Spark before it starts answering.
+If the results cannot be read, the service still starts, prints the reason, and `/similar` answers 503. The other endpoints are not affected.
 
 ## Endpoints
 
 All endpoints use GET and return JSON. Errors look like `{"error": "..."}` with status 400 (bad parameter),
-404 (paper or path not found) or 503 (Elasticsearch is not reachable).
+404 (paper or path not found) or 503 (Elasticsearch is not reachable, or the similar papers results could not be read).
 
 | Endpoint | Parameters | Returns |
 |---|---|---|
@@ -32,6 +35,7 @@ All endpoints use GET and return JSON. Errors look like `{"error": "..."}` with 
 | `/recent` | `limit` (default 10), `category` | same shape as `/search`, newest first |
 | `/categories` | `limit` (default 12) | `{"categories": [{"category", "count"}, ...]}` |
 | `/years` | none | `{"min", "max"}` |
+| `/similar` | `id` | `{"paper_id", "neighbors": [{"neighbor_id", "rank", "similarity"}, ...]}`, up to 5 neighbors, rank 1 first |
 
 Each paper in `results` has: `id`, `title`, `abstract`, `authors`, `authors_list`, `categories`, `primary_category`,
 `archive`, `year`, `submitted_at`, `update_date`, `doi` (when the paper has one), `score`,
@@ -41,6 +45,12 @@ and two ready-to-show fields with `<mark>` around the matched words: `title_html
 
 If `field` is `all` and `q` looks like an arXiv id (for example `0704.0006` or `hep-th/9901001`) the service looks for that exact paper.
 An empty `q` returns all papers (use it with the filters or `sort=newest`).
+
+`/similar` returns the precomputed neighbors from `SimilarPapers` (see `docs/similar-papers.md`) as they are in the Parquet: the same `rank` and the same `similarity` (exact Jaccard).
+It does not run Spark or compute anything per request.
+An empty `neighbors` list (status 200) means the results have no rows for this id: the paper may be outside the sampled corpus, or it had no match.
+It does not mean that the paper does not exist. Use `/paper` for that.
+A missing or blank `id` gives 400, and results that could not be read give 503.
 
 ## Use it from a Streamlit page
 
