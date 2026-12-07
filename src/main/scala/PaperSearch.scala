@@ -23,20 +23,29 @@ class PaperSearch(es: EsClient, index: String) {
   private def escapeHtml(s: String): String =
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-  // The text match (or id match) plus the category and year filters
+  // Which Elasticsearch fields (with their weights) each choice searches
+  private def textFields(field: String): Seq[String] = field match {
+    case "title"    => Seq("title")
+    case "abstract" => Seq("abstract")
+    case "author"   => Seq("authors")
+    // Title counts the most, then authors, then the abstract
+    case _          => Seq("title^3", "abstract", "authors^2")
+  }
+
+  // The text match (or id match, or all papers) plus the category and year filters.
+  // field is what the user picked in "Search in": all, title, abstract, author or id.
   def buildQuery(query: String, categories: Seq[String],
-                 yearFrom: Option[Int], yearTo: Option[Int]): ObjectNode = {
+                 yearFrom: Option[Int], yearTo: Option[Int], field: String = "all"): ObjectNode = {
     val text = Option(query).getOrElse("").trim
 
     val must =
-      if (ArxivId.matcher(text).matches()) {
-        // The user typed an arXiv id, so look for that exact paper (without the version)
+      if (text.nonEmpty && (field == "id" || (field == "all" && ArxivId.matcher(text).matches()))) {
+        // An arXiv id (chosen or typed), so look for that exact paper (without the version)
         arr(obj("term" -> obj("id" -> txt(text.replaceAll("v\\d+$", "")))))
       } else if (text.nonEmpty) {
-        // Title counts the most, then authors, then the abstract
         arr(obj("multi_match" -> obj(
           "query" -> txt(text),
-          "fields" -> arr(txt("title^3"), txt("abstract"), txt("authors^2")),
+          "fields" -> arr(textFields(field).map(txt): _*),
           "type" -> txt("best_fields"),
           "minimum_should_match" -> txt("75%"))))
       } else {
@@ -82,12 +91,12 @@ class PaperSearch(es: EsClient, index: String) {
   }
 
   def search(query: String, categories: Seq[String], yearFrom: Option[Int], yearTo: Option[Int],
-             sort: String, pageIn: Int, sizeIn: Int): ObjectNode = {
+             sort: String, pageIn: Int, sizeIn: Int, field: String = "all"): ObjectNode = {
     val size = math.max(1, math.min(sizeIn, 50))
     val page = math.max(1, math.min(pageIn, MaxWindow / size))
 
     val body = obj(
-      "query" -> buildQuery(query, categories, yearFrom, yearTo),
+      "query" -> buildQuery(query, categories, yearFrom, yearTo, field),
       "sort" -> sortClause(sort),
       "from" -> num((page - 1).toLong * size),
       "size" -> num(size),

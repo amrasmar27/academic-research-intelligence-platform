@@ -27,7 +27,7 @@ All endpoints use GET and return JSON. Errors look like `{"error": "..."}` with 
 | Endpoint | Parameters | Returns |
 |---|---|---|
 | `/health` | none | `{"status", "elasticsearch": "up" or "down", "papers"}` |
-| `/search` | `q`, `categories` (comma separated), `year_from`, `year_to`, `sort` (`relevance`, `newest`, `oldest`), `page`, `size` (max 50) | `{"total", "took_ms", "page", "size", "results": [paper, ...]}` |
+| `/search` | `q`, `field` (`all`, `title`, `abstract`, `author`, `id`; default `all`), `categories` (comma separated), `year_from`, `year_to`, `sort` (`relevance`, `newest`, `oldest`), `page`, `size` (max 50) | `{"total", "took_ms", "page", "size", "results": [paper, ...]}` |
 | `/paper` | `id` | the full paper, including `versions` |
 | `/recent` | `limit` (default 10), `category` | same shape as `/search`, newest first |
 | `/categories` | `limit` (default 12) | `{"categories": [{"category", "count"}, ...]}` |
@@ -37,7 +37,9 @@ Each paper in `results` has: `id`, `title`, `abstract`, `authors`, `authors_list
 `archive`, `year`, `submitted_at`, `update_date`, `doi` (when the paper has one), `score`,
 and two ready-to-show fields with `<mark>` around the matched words: `title_html` and `snippet_html`.
 
-If `q` looks like an arXiv id (for example `0704.0006` or `hep-th/9901001`) the service looks for that exact paper.
+`field` limits the text search to one part of the paper: `title`, `abstract`, `author`, or `id` for an exact arXiv id. With `all` the search covers title, authors and abstract together (title counts the most).
+
+If `field` is `all` and `q` looks like an arXiv id (for example `0704.0006` or `hep-th/9901001`) the service looks for that exact paper.
 An empty `q` returns all papers (use it with the filters or `sort=newest`).
 
 ## Use it from a Streamlit page

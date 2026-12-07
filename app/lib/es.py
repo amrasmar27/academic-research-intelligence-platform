@@ -30,9 +30,9 @@ def _get(path, params=None):
 
 # Results are cached for a minute so a page does not hit the service on every click.
 @st.cache_data(ttl=60, show_spinner=False)
-def search(q="", categories="", year_from=None, year_to=None, sort="relevance", page=1, size=20):
+def search(q="", categories="", year_from=None, year_to=None, sort="relevance", page=1, size=20, field="all"):
     params = {"q": q, "categories": categories, "sort": sort, "page": page, "size": size,
-              "year_from": year_from, "year_to": year_to}
+              "year_from": year_from, "year_to": year_to, "field": field}
     return _get("/search", {k: v for k, v in params.items() if v not in (None, "")})
 
 

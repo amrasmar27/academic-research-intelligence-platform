@@ -6,6 +6,7 @@ from lib import es, style
 
 PAGE_SIZE = 20
 SORTS = {"Relevance": "relevance", "Newest": "newest", "Oldest": "oldest"}
+FIELDS = {"All fields": "all", "Title": "title", "Abstract": "abstract", "Author": "author", "arXiv ID": "id"}
 
 style.setup("Discover Research", "Search millions of arXiv papers with BM25 full-text search.", hero=True)
 
@@ -90,7 +91,8 @@ try:
 except es.SearchServiceError as error:
     show_error(error)
 
-col_cat, col_from, col_to, col_sort = st.columns([3, 1, 1, 1.5])
+col_field, col_cat, col_from, col_to, col_sort = st.columns([1.5, 3, 1, 1, 1.5])
+field = FIELDS[col_field.selectbox("Search in", list(FIELDS), key="field", on_change=reset_page)]
 chosen = col_cat.multiselect("Categories", [c["category"] for c in top_categories],
                              key="cats", on_change=reset_page,
                              format_func=lambda c: f"{c} ({next(x['count'] for x in top_categories if x['category'] == c):,})")
@@ -120,7 +122,7 @@ if not searching:
 
 try:
     data = es.search(query.strip(), ",".join(chosen), year_from, year_to, sort,
-                     st.session_state["page"], PAGE_SIZE)
+                     st.session_state["page"], PAGE_SIZE, field)
 except es.SearchServiceError as error:
     show_error(error)
 

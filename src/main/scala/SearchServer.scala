@@ -101,9 +101,12 @@ object SearchServer {
       val sort = params.getOrElse("sort", "relevance")
       if (!Set("relevance", "newest", "oldest").contains(sort))
         throw new BadRequest("'sort' must be relevance, newest or oldest")
+      val field = params.getOrElse("field", "all")
+      if (!Set("all", "title", "abstract", "author", "id").contains(field))
+        throw new BadRequest("'field' must be all, title, abstract, author or id")
       val categories = params.get("categories").toSeq.flatMap(_.split(",")).map(_.trim).filter(_.nonEmpty)
       api.search(params.getOrElse("q", ""), categories, optInt(params, "year_from"), optInt(params, "year_to"),
-        sort, optInt(params, "page").getOrElse(1), optInt(params, "size").getOrElse(10))
+        sort, optInt(params, "page").getOrElse(1), optInt(params, "size").getOrElse(10), field)
     case "/paper" =>
       val id = params.getOrElse("id", "")
       if (id.trim.isEmpty) throw new BadRequest("'id' is required")
