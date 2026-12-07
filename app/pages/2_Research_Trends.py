@@ -8,6 +8,7 @@ style.setup("Research Trends")
 
 hll = pd.read_parquet("data/results/hll_vs_exact")
 estimate = hll[hll["rsd"] == 0.02]["distinct_authors"].iloc[0]
+category_count = pd.read_parquet("data/results/weekly_baseline")["category"].nunique()
 
 
 def streamed_count():
@@ -26,7 +27,7 @@ with col1:
     info = es.health()
     st.metric("Papers in Elasticsearch", f"{info['papers']:,}")
 with col2:
-    st.metric("Categories", 162)
+    st.metric("Categories", category_count)
 with col3:
     st.metric("Distinct authors (HLL)", f"{estimate:,}")
 with col4:
