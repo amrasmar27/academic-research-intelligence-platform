@@ -1,14 +1,14 @@
 import org.apache.spark.ml.feature.{HashingTF, MinHashLSH, NGram, RegexTokenizer, StopWordsRemover}
 import org.apache.spark.ml.functions.vector_to_array
-import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.apache.spark.sql.{Column, DataFrame, SparkSession}
 import org.apache.spark.sql.expressions.Window
 import org.apache.spark.sql.functions._
 import org.apache.spark.storage.StorageLevel
 
 object SimilarPapers {
 
-  private val MaxNeighbors = 5
-  private val HashTables = 5
+  val MaxNeighbors = 5
+  val HashTables = 5
   private val ShingleFeatures = 1 << 20
   private val LshSeed = 42L
 
@@ -57,7 +57,7 @@ object SimilarPapers {
       .filter(size(col("shingles")) > 0)
   }
 
-  def lshBucketEntries(shingleSets: DataFrame): DataFrame = {
+  def lshBucketEntries(shingleSets: DataFrame, hashTables: Int = HashTables): DataFrame = {
     val shingleVectors = new HashingTF()
       .setInputCol("shingles")
       .setOutputCol("features")
@@ -68,7 +68,7 @@ object SimilarPapers {
     val minHash = new MinHashLSH()
       .setInputCol("features")
       .setOutputCol("hashes")
-      .setNumHashTables(HashTables)
+      .setNumHashTables(hashTables)
       .setSeed(LshSeed)
 
     minHash.fit(shingleVectors)
@@ -93,18 +93,37 @@ object SimilarPapers {
       .distinct()
   }
 
+  def jaccardSimilarity(shinglesA: Column, shinglesB: Column): Column = {
+    val intersectionSize = size(array_intersect(shinglesA, shinglesB))
+    val unionSize        = size(array_union(shinglesA, shinglesB))
+
+    intersectionSize.cast("double") / unionSize
+  }
+
   def scoreCandidatePairs(candidatePairs: DataFrame, shingleSets: DataFrame): DataFrame = {
     val shinglesA = shingleSets.select(col("paper_id").alias("paper_a"), col("shingles").alias("shingles_a"))
     val shinglesB = shingleSets.select(col("paper_id").alias("paper_b"), col("shingles").alias("shingles_b"))
 
-    val intersectionSize = size(array_intersect(col("shingles_a"), col("shingles_b")))
-    val unionSize        = size(array_union(col("shingles_a"), col("shingles_b")))
-
     candidatePairs
       .join(shinglesA, "paper_a")
       .join(shinglesB, "paper_b")
-      .select(col("paper_a"), col("paper_b"), (intersectionSize.cast("double") / unionSize).alias("similarity"))
+      .select(
+        col("paper_a"),
+        col("paper_b"),
+        jaccardSimilarity(col("shingles_a"), col("shingles_b")).alias("similarity")
+      )
       .filter(col("similarity") > 0)
+  }
+
+  def rankNeighbors(neighborPairs: DataFrame, maxNeighbors: Int): DataFrame = {
+    val byPaper = Window
+      .partitionBy("paper_id")
+      .orderBy(desc("similarity"), asc("neighbor_id"))
+
+    neighborPairs
+      .withColumn("rank", row_number().over(byPaper))
+      .filter(col("rank") <= maxNeighbors)
+      .select("paper_id", "neighbor_id", "rank", "similarity")
   }
 
   def rankTopMatches(scoredPairs: DataFrame, maxNeighbors: Int): DataFrame = {
@@ -117,14 +136,7 @@ object SimilarPapers {
       .select(explode(bothDirections).alias("pair"), col("similarity"))
       .select(col("pair.paper_id"), col("pair.neighbor_id"), col("similarity"))
 
-    val byPaper = Window
-      .partitionBy("paper_id")
-      .orderBy(desc("similarity"), asc("neighbor_id"))
-
-    directedPairs
-      .withColumn("rank", row_number().over(byPaper))
-      .filter(col("rank") <= maxNeighbors)
-      .select("paper_id", "neighbor_id", "rank", "similarity")
+    rankNeighbors(directedPairs, maxNeighbors)
   }
 
   def writeTopMatches(papers: DataFrame, outputPath: String): Unit = {
