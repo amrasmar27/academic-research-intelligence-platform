@@ -17,6 +17,8 @@ lazy val root = (project in file("."))
       "org.apache.kafka" % "kafka-clients" % "3.9.1",
 
       // Elasticsearch Java Client
-      "co.elastic.clients" % "elasticsearch-java" % "8.15.1"
+      "co.elastic.clients" % "elasticsearch-java" % "8.15.1",
+
+      "org.scalatest" %% "scalatest" % "3.2.19" % Test
     )
   )

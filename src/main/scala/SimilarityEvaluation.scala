@@ -10,7 +10,7 @@ object SimilarityEvaluation {
 
   private val MaxQueries = 1000
 
-  private def timed[T](action: => T): (T, Long) = {
+  def timed[T](action: => T): (T, Long) = {
     val start = System.nanoTime()
     val result = action
     (result, (System.nanoTime() - start) / 1000000)

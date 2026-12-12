@@ -53,11 +53,15 @@ backend_error = None
 with st.spinner("Loading similar papers..."):
     selected_paper = lookup_paper(selected)
     try:
-        neighbors = es.similar(selected)["neighbors"]
+        result = es.similar(selected)
     except es.SearchServiceError as error:
-        neighbors = []
+        result = {}
         backend_error = str(error)
+    neighbors = result.get("neighbors", [])
     neighbor_papers = [lookup_paper(n["neighbor_id"]) for n in neighbors]
+
+full_corpus = result.get("mode") == "full_corpus"
+indexed_papers = result.get("indexed_papers", 0)
 
 heading = selected_paper["title"] if selected_paper else selected
 st.markdown(f'<h3 class="serif">{html.escape(heading)}</h3>', unsafe_allow_html=True)
@@ -68,11 +72,27 @@ if backend_error:
     st.stop()
 
 if not neighbors:
-    st.info("No precomputed similar papers for this paper. The similar papers results cover a "
-            "50,000-paper sample, so this does not mean the paper is missing from the dataset.")
+    if full_corpus and not result.get("indexed", False):
+        st.info(f"This paper is not in the full-corpus similarity index ({indexed_papers:,} papers). "
+                "Either it is not in the cleaned dataset, or its title and abstract give no usable "
+                "two-word shingles.")
+    elif full_corpus:
+        st.info(f"No similar papers found in the full-corpus index ({indexed_papers:,} papers). "
+                "Candidates come from MinHash LSH buckets in the same archive, so a paper can have none.")
+    else:
+        st.info("No precomputed similar papers for this paper. The similar papers results cover a "
+                "50,000-paper sample, so this does not mean the paper is missing from the dataset.")
     st.stop()
 
-st.caption(f"Top {len(neighbors)} similar papers by Jaccard similarity of title and abstract, "
-           "precomputed from a 50,000-paper sample. Only papers from the same archive are compared.")
+if full_corpus:
+    st.caption(f"Top {len(neighbors)} similar papers by Exact Jaccard similarity of title and abstract, "
+               f"scored among MinHash LSH candidates from the same archive. Full-corpus index: "
+               f"{indexed_papers:,} papers. LSH is approximate: not every paper is compared.")
+    skipped = result.get("lookup", {}).get("skipped_buckets", 0)
+    if skipped:
+        st.caption(f"{skipped} very large LSH bucket(s) were skipped for this paper to keep the lookup fast.")
+else:
+    st.caption(f"Top {len(neighbors)} similar papers by Jaccard similarity of title and abstract, "
+               "precomputed from a 50,000-paper sample. Only papers from the same archive are compared.")
 for neighbor, paper in zip(neighbors, neighbor_papers):
     show_neighbor(neighbor, paper)

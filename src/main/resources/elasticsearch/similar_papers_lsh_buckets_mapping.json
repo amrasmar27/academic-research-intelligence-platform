@@ -1,0 +1,19 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "codec": "best_compression",
+    "refresh_interval": "-1"
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "bucket_key": { "type": "keyword" },
+      "archive":    { "type": "keyword" },
+      "hash_table": { "type": "integer" },
+      "bucket":     { "type": "long" },
+      "size":       { "type": "integer" },
+      "paper_ids":  { "type": "keyword", "index": false, "doc_values": false }
+    }
+  }
+}

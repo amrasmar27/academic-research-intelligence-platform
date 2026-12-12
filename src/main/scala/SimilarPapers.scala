@@ -9,8 +9,11 @@ object SimilarPapers {
 
   val MaxNeighbors = 5
   val HashTables = 5
-  private val ShingleFeatures = 1 << 20
-  private val LshSeed = 42L
+  val ShingleFeatures = 1 << 20
+  val LshSeed = 42L
+  val TokenPattern = "[^\\p{L}\\p{N}]+"
+  val MinTokenLength = 2
+  val ShingleSize = 2
 
   def paperTexts(rawPapers: DataFrame): DataFrame =
     rawPapers.select(
@@ -40,13 +43,13 @@ object SimilarPapers {
     val tokenizer = new RegexTokenizer()
       .setInputCol("text")
       .setOutputCol("tokens")
-      .setPattern("[^\\p{L}\\p{N}]+")
-      .setMinTokenLength(2)
+      .setPattern(TokenPattern)
+      .setMinTokenLength(MinTokenLength)
     val stopWordsRemover = new StopWordsRemover()
       .setInputCol("tokens")
       .setOutputCol("words")
     val twoWordShingles = new NGram()
-      .setN(2)
+      .setN(ShingleSize)
       .setInputCol("words")
       .setOutputCol("bigrams")
 
@@ -57,7 +60,7 @@ object SimilarPapers {
       .filter(size(col("shingles")) > 0)
   }
 
-  def lshBucketEntries(shingleSets: DataFrame, hashTables: Int = HashTables): DataFrame = {
+  def minHashSignatures(shingleSets: DataFrame, hashTables: Int = HashTables): DataFrame = {
     val shingleVectors = new HashingTF()
       .setInputCol("shingles")
       .setOutputCol("features")
@@ -71,16 +74,20 @@ object SimilarPapers {
       .setNumHashTables(hashTables)
       .setSeed(LshSeed)
 
+    val tableBuckets = (0 until hashTables).map { hashTable =>
+      vector_to_array(col("hashes").getItem(hashTable)).getItem(0).cast("long")
+    }
+
     minHash.fit(shingleVectors)
       .transform(shingleVectors)
-      .select(col("paper_id"), col("archive"), posexplode(col("hashes")).as(Seq("hash_table", "hash_vector")))
-      .select(
-        col("paper_id"),
-        col("archive"),
-        col("hash_table"),
-        vector_to_array(col("hash_vector")).getItem(0).alias("bucket")
-      )
+      .select(col("paper_id"), col("archive"), col("shingles"), array(tableBuckets: _*).alias("signature"))
   }
+
+  def signatureEntries(signatures: DataFrame): DataFrame =
+    signatures.select(col("paper_id"), col("archive"), posexplode(col("signature")).as(Seq("hash_table", "bucket")))
+
+  def lshBucketEntries(shingleSets: DataFrame, hashTables: Int = HashTables): DataFrame =
+    signatureEntries(minHashSignatures(shingleSets, hashTables))
 
   def findCandidatePairs(bucketEntries: DataFrame): DataFrame = {
     val leftEntries  = bucketEntries.withColumnRenamed("paper_id", "paper_a")

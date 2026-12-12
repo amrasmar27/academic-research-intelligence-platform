@@ -1,15 +1,25 @@
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.apache.spark.sql.SparkSession
 
-class SimilarPapersLookup(resultsPath: String, neighborsByPaper: Option[Map[String, Seq[SimilarPapersLookup.Neighbor]]]) {
-  import Json._
-  import SimilarPapersLookup.Neighbor
+trait SimilarPapersSource {
+  def mode: String
+  def status: ObjectNode
+  def similarTo(paperId: String): ObjectNode
+}
 
-  private def toJson(neighbor: Neighbor): ObjectNode =
+class SimilarPapersLookup(resultsPath: String, neighborsByPaper: Option[Map[String, Seq[SimilarPapersLookup.Neighbor]]])
+    extends SimilarPapersSource {
+  import Json._
+  import SimilarPapersLookup.neighborJson
+
+  val mode = SimilarPapersLookup.Mode
+
+  def status: ObjectNode =
     obj(
-      "neighbor_id" -> txt(neighbor.neighbor_id),
-      "rank"        -> num(neighbor.rank),
-      "similarity"  -> dbl(neighbor.similarity)
+      "mode"      -> txt(mode),
+      "available" -> bool(neighborsByPaper.isDefined),
+      "papers"    -> num(neighborsByPaper.map(_.size.toLong).getOrElse(0L)),
+      "source"    -> txt(resultsPath)
     )
 
   def similarTo(paperId: String): ObjectNode = neighborsByPaper match {
@@ -17,13 +27,23 @@ class SimilarPapersLookup(resultsPath: String, neighborsByPaper: Option[Map[Stri
       throw new Unavailable(s"Similar papers results are not available at $resultsPath")
     case Some(byPaper) =>
       val neighbors = byPaper.getOrElse(paperId, Seq.empty)
-      obj("paper_id" -> txt(paperId), "neighbors" -> arr(neighbors.map(toJson): _*))
+      obj("paper_id" -> txt(paperId), "mode" -> txt(mode), "neighbors" -> arr(neighbors.map(neighborJson): _*))
   }
 }
 
 object SimilarPapersLookup {
+  import Json._
+
+  val Mode = "precomputed"
 
   case class Neighbor(paper_id: String, neighbor_id: String, rank: Int, similarity: Double)
+
+  def neighborJson(neighbor: Neighbor): ObjectNode =
+    obj(
+      "neighbor_id" -> txt(neighbor.neighbor_id),
+      "rank"        -> num(neighbor.rank),
+      "similarity"  -> dbl(neighbor.similarity)
+    )
 
   def readNeighbors(spark: SparkSession, resultsPath: String): Array[Neighbor] = {
     import spark.implicits._
@@ -51,11 +71,11 @@ object SimilarPapersLookup {
     val neighborsByPaper =
       try {
         val byPaper = groupByPaper(readNeighbors(spark, resultsPath))
-        println(s"Similar papers: loaded neighbors for ${byPaper.size} papers from $resultsPath")
+        println(s"Similar papers: precomputed mode, loaded neighbors for ${byPaper.size} papers from $resultsPath")
         Some(byPaper)
       } catch {
         case e: Exception =>
-          println(s"Similar papers: cannot load $resultsPath (${e.getMessage})")
+          println(s"Similar papers: precomputed mode, cannot load $resultsPath (${e.getMessage})")
           None
       } finally {
         spark.stop()
