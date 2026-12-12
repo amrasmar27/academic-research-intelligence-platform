@@ -24,12 +24,12 @@ object LoadPapers {
     "doi", "versions", "source"
   )
 
-  private def newClient(): HttpClient =
+  def newClient(): HttpClient =
     HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
 
   // Sends one HTTP request and returns (status code, response body)
-  private def call(client: HttpClient, method: String, url: String,
-                   body: String = "", contentType: String = "application/json"): (Int, String) = {
+  def call(client: HttpClient, method: String, url: String,
+           body: String = "", contentType: String = "application/json"): (Int, String) = {
     val publisher =
       if (body.isEmpty) HttpRequest.BodyPublishers.noBody()
       else HttpRequest.BodyPublishers.ofString(body)
@@ -43,11 +43,11 @@ object LoadPapers {
     (response.statusCode(), response.body())
   }
 
-  private def jsonEscape(s: String): String =
+  def jsonEscape(s: String): String =
     s.replace("\\", "\\\\").replace("\"", "\\\"")
 
   // Sends one bulk request, retries up to 3 times, and fails if Elasticsearch reports errors
-  private def sendBulk(client: HttpClient, esUrl: String, body: String): Unit = {
+  def sendBulk(client: HttpClient, esUrl: String, body: String): Unit = {
     var attempt = 1
     var done = false
     while (!done) {

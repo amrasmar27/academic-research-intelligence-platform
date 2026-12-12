@@ -1,0 +1,17 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "codec": "best_compression",
+    "refresh_interval": "-1"
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "paper_id":  { "type": "keyword" },
+      "archive":   { "type": "keyword" },
+      "signature": { "type": "long", "index": false, "doc_values": false },
+      "shingles":  { "type": "keyword", "index": false, "doc_values": false }
+    }
+  }
+}

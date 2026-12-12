@@ -41,6 +41,8 @@ object Json {
   def num(n: Long): JsonNode = mapper.getNodeFactory.numberNode(n)
 
   def dbl(d: Double): JsonNode = mapper.getNodeFactory.numberNode(d)
+
+  def bool(b: Boolean): JsonNode = mapper.getNodeFactory.booleanNode(b)
 }
 
 // Sends requests to Elasticsearch (shared by every part that needs it)
@@ -88,18 +90,18 @@ object SearchServer {
     }
 
   // Tells if Elasticsearch is reachable and how many papers it has
-  private def health(es: EsClient, index: String): JsonNode =
+  private def health(es: EsClient, index: String, similar: SimilarPapersSource): JsonNode =
     try {
       val count = es.request("GET", s"/$index/_count").path("count").asLong()
-      obj("status" -> txt("ok"), "elasticsearch" -> txt("up"), "papers" -> num(count))
+      obj("status" -> txt("ok"), "elasticsearch" -> txt("up"), "papers" -> num(count), "similar_papers" -> similar.status)
     } catch {
-      case _: EsError => obj("status" -> txt("ok"), "elasticsearch" -> txt("down"))
+      case _: EsError => obj("status" -> txt("ok"), "elasticsearch" -> txt("down"), "similar_papers" -> similar.status)
     }
 
   // One line per endpoint. Other parts of the project add their own routes here.
   private def route(path: String, params: Map[String, String], es: EsClient, index: String,
-                    api: PaperSearch, similar: SimilarPapersLookup): JsonNode = path match {
-    case "/health" => health(es, index)
+                    api: PaperSearch, similar: SimilarPapersSource): JsonNode = path match {
+    case "/health" => health(es, index, similar)
     case "/search" =>
       val sort = params.getOrElse("sort", "relevance")
       if (!Set("relevance", "newest", "oldest").contains(sort))
@@ -127,7 +129,7 @@ object SearchServer {
 
   // Runs one request and always answers with JSON
   private def respond(exchange: HttpExchange, es: EsClient, index: String, api: PaperSearch,
-                      similar: SimilarPapersLookup): Unit = {
+                      similar: SimilarPapersSource): Unit = {
     val (status, json) =
       try {
         if (exchange.getRequestMethod != "GET") throw new BadRequest("Only GET is supported")
@@ -148,14 +150,35 @@ object SearchServer {
     out.close()
   }
 
+  private def loadSimilarPapers(es: EsClient, similarMode: String, similarPath: String, similarIndex: String,
+                                maxBucketSize: Int): SimilarPapersSource = similarMode match {
+    case SimilarPapersLookup.Mode =>
+      SimilarPapersLookup.load(similarPath)
+    case FullCorpusSimilarPapers.Mode =>
+      val similar = new FullCorpusSimilarPapers(similarIndex, maxBucketSize, () => EsLshIndex.open(es, similarIndex))
+      val status = similar.status
+      if (status.path("available").asBoolean())
+        println(s"Similar papers: full_corpus mode, index $similarIndex with ${status.path("indexed_papers").asLong()} papers, " +
+          s"max bucket size $maxBucketSize")
+      else
+        println(s"Similar papers: full_corpus mode, index $similarIndex is NOT available: ${status.path("error").asText()}")
+      similar
+    case other =>
+      throw new IllegalArgumentException(
+        s"Similar papers mode must be ${SimilarPapersLookup.Mode} or ${FullCorpusSimilarPapers.Mode}, not $other")
+  }
+
   def main(args: Array[String]): Unit = {
     val port  = if (args.length > 0) args(0).toInt else 8080
     val esUrl = if (args.length > 1) args(1) else "http://localhost:9200"
     val index = if (args.length > 2) args(2) else "papers"
     val similarPath = if (args.length > 3) args(3) else "data/results/similar_papers"
+    val similarMode = if (args.length > 4) args(4) else SimilarPapersLookup.Mode
+    val similarIndex = if (args.length > 5) args(5) else SimilarPapersIndex.DefaultIndexName
+    val maxBucketSize = if (args.length > 6) args(6).toInt else FullCorpusSimilarPapers.DefaultMaxBucketSize
     val es = new EsClient(esUrl)
     val api = new PaperSearch(es, index)
-    val similar = SimilarPapersLookup.load(similarPath)
+    val similar = loadSimilarPapers(es, similarMode, similarPath, similarIndex, maxBucketSize)
 
     // Only reachable from this computer
     val server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress, port), 0)
