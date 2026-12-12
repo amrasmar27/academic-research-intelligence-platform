@@ -3,10 +3,12 @@
 The pages never talk to Elasticsearch directly. They call the Scala search
 service (SearchServer, see docs/search-api.md) and get JSON back.
 """
+import os
+
 import requests
 import streamlit as st
 
-BASE_URL = "http://localhost:8080"
+BASE_URL = os.environ.get("SEARCH_SERVICE_URL", "http://localhost:8080")
 
 # Session key used to pass a paper from the Details view to the Similar Papers page.
 SELECTED_PAPER_KEY = "selected_paper_id"
@@ -19,10 +21,10 @@ class SearchServiceError(Exception):
 def _get(path, params=None):
     try:
         reply = requests.get(BASE_URL + path, params=params, timeout=15)
+        data = reply.json()
     except requests.exceptions.RequestException:
         raise SearchServiceError(
             "Search service is not running. Start it with: sbt \"runMain SearchServer\"")
-    data = reply.json()
     if reply.status_code != 200:
         raise SearchServiceError(data.get("error", f"HTTP {reply.status_code}"))
     return data
@@ -39,6 +41,11 @@ def search(q="", categories="", year_from=None, year_to=None, sort="relevance", 
 @st.cache_data(ttl=300, show_spinner=False)
 def get_paper(paper_id):
     return _get("/paper", {"id": paper_id})
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def similar(paper_id):
+    return _get("/similar", {"id": paper_id})
 
 
 @st.cache_data(ttl=60, show_spinner=False)
