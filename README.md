@@ -1,193 +1,416 @@
-# Academic Research Intelligence Platform
+# ArXivPulse — Academic Research Intelligence Platform
 
-An integrated **Big Data and Information Retrieval** platform designed to search, discover, and analyze millions of academic research papers using distributed data processing and advanced information retrieval techniques.
+An integrated *Big Data and Information Retrieval (IR)* platform for searching, discovering, and analyzing millions of academic research papers. ArXivPulse combines distributed data processing, real-time streaming, information retrieval, and document similarity techniques in one interactive platform.
 
 ## Overview
 
-The Academic Research Intelligence Platform aims to provide an intelligent environment for exploring academic research papers using metadata from [arXiv](https://arxiv.org/).
+ArXivPulse provides an intelligent environment for exploring academic research metadata collected from [arXiv](https://arxiv.org/).
 
-The platform combines Big Data technologies with Information Retrieval techniques to enable efficient academic paper search, similarity discovery, and research trend analysis.
+The platform processes a large-scale academic dataset using Apache Spark, supports data ingestion through Apache Kafka, indexes research papers in Elasticsearch, and provides an interactive Streamlit dashboard.
 
-The project processes large-scale academic metadata, simulates real-time data ingestion, and provides an interactive interface for exploring research information.
+It combines batch analytics and streaming analytics with information retrieval techniques to help users:
+
+- Search academic papers using full-text search and BM25 ranking.
+- Discover similar research papers.
+- Explore research activity and emerging scientific categories.
+- Monitor streaming activity and research alerts.
 
 ## Project Objectives
 
-- Build an efficient academic search engine using Elasticsearch and BM25 ranking.
+- Build an academic search engine using Elasticsearch and BM25.
 - Process and analyze millions of research papers using Apache Spark.
 - Implement a Kafka-based data ingestion pipeline.
-- Perform real-time stream processing using Spark Structured Streaming.
-- Discover similar research papers using MinHash and Locality-Sensitive Hashing (LSH).
+- Perform stream processing using Spark Structured Streaming.
+- Discover similar papers using MinHash and Locality-Sensitive Hashing (LSH).
+- Estimate distinct author counts using HyperLogLog.
 - Analyze research trends across scientific categories and time periods.
 - Provide an interactive dashboard using Streamlit.
 
 ## Dataset
 
-**Dataset:** [arXiv Metadata Snapshot](https://huggingface.co/datasets/librarian-bots/arxiv-metadata-snapshot)
+*Dataset:* [arXiv Metadata Snapshot](https://huggingface.co/datasets/librarian-bots/arxiv-metadata-snapshot)
 
-The project uses academic paper metadata collected from arXiv.
+The project uses academic paper metadata collected from arXiv. The dataset contains structured information about research publications, rather than their full PDF documents.
 
 | Property | Description |
 |---|---|
-| Total Records | Approximately 3.22 million |
+| Raw Records | 3,224,635 |
+| Clean Records | 3,224,542 |
 | Storage Format | Parquet |
-| Number of Files | 11 |
+| Number of Source Files | 11 |
 | Dataset Size | Approximately 2.70 GB |
 | Time Coverage | 1986–2026 |
-| Data Type | Structured and Textual Metadata |
+| Scientific Categories | 176 |
+
+### Data Preparation
+
+The original dataset is inspected, cleaned, and prepared for downstream processing.
+
+- Duplicate records are removed during cleaning (93 duplicate paper IDs).
+- Cleaned data is stored in Parquet format.
+- A data profile is generated to summarize dataset characteristics.
+- The dataset is divided into batch and streaming portions.
+
+The streaming portion is the *last 12 months* of papers, counted back from the newest paper in the dataset. Older papers form the batch portion and are loaded into Elasticsearch in bulk. The streaming papers are replayed through Kafka to simulate new papers arriving.
+
+| Data Split | Records |
+|---|---:|
+| Batch Dataset | 2,866,268 |
+| Streaming Dataset | 358,274 |
+| Total Clean Records | 3,224,542 |
 
 ### Main Data Fields
 
-- `id` – Unique paper identifier.
-- `title` – Research paper title.
-- `abstract` – Paper abstract.
-- `authors` – Authors of the paper.
-- `categories` – Scientific research categories.
-- `versions` – Paper versions and submission dates.
-- `update_date` – Last metadata update date.
-- `doi` – Digital Object Identifier, when available.
+| Field | Description |
+|---|---|
+| id | Unique arXiv paper identifier |
+| title | Research paper title |
+| abstract | Paper abstract |
+| authors | Original authors field |
+| authors_list | Structured list of authors |
+| categories | Scientific research categories |
+| primary_category | Main research category |
+| archive | arXiv archive |
+| submitted_at | Paper submission timestamp |
+| year | Publication submission year |
+| update_date | Last metadata update date |
+| doi | Digital Object Identifier, when available |
+| versions | Paper versions and submission dates |
+| source | Data source identifier (batch or stream) |
 
-**Note:** The dataset contains paper metadata, not the full PDF documents.
+*Note:* The dataset contains paper metadata, not the full research PDF documents.
 
 ## System Architecture
 
-The planned architecture integrates the following components:
+ArXivPulse integrates two main processing workflows: batch processing and streaming processing.
 
-1. **Data Source:** arXiv metadata dataset.
-2. **Data Producer:** Reads records and publishes them as JSON messages.
-3. **Apache Kafka:** Handles data ingestion and message streaming.
-4. **Apache Spark:** Performs batch processing, data cleaning, analytical queries, and stream processing.
-5. **MinHash + LSH:** Identifies potentially similar academic papers efficiently.
-6. **Elasticsearch:** Indexes academic metadata and provides full-text search using BM25.
-7. **Streamlit:** Provides an interactive interface for searching papers and exploring research trends.
+### 1. Batch Processing
+
+The batch workflow prepares and analyzes the academic dataset.
+
+1. *Data Source:* Loads the original arXiv metadata Parquet files.
+2. *Data Inspection:* Examines dataset structure, quality, and statistics.
+3. *Data Cleaning:* Removes duplicate records and prepares clean Parquet data.
+4. *Batch Analytics:* Uses Spark SQL to analyze research activity across categories and time periods. Results are written as Parquet files under data/results/.
+5. *Elasticsearch Indexing:* Loads the batch portion of the papers into the Elasticsearch papers index.
+
+### 2. Streaming Processing
+
+The streaming workflow simulates continuous ingestion of academic research papers.
+
+1. *Papers Producer:* Reads streaming records and publishes JSON messages to the Kafka topic papers.raw.
+2. *Apache Kafka:* Receives and distributes messages through Kafka topics.
+3. *Spark Structured Streaming:* Two independent jobs read every message: StreamToElastic writes papers to Elasticsearch, and StreamWindows counts papers per week and category and raises alerts.
+4. *Elasticsearch:* Updates the searchable papers index and stores alerts (alerts) and pipeline metrics (pipeline_metrics). Each paper is written with its arXiv ID as the document ID, so a paper is never duplicated.
+5. *Streamlit Dashboard:* Displays streaming activity and research alerts.
+
+### 3. Information Retrieval and Similarity
+
+- *BM25:* Ranks search results according to their relevance to the user's query.
+- *MinHash + LSH:* Identifies potentially similar papers using their textual content, then scores them with exact Jaccard similarity.
+- *HyperLogLog:* Estimates the number of distinct authors efficiently and compares the estimate with the exact count.
 
 ## Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| Scala | Main programming language (all data processing) |
-| Python | Streamlit UI only |
-| Apache Kafka | Data streaming and ingestion |
+| Scala | Main programming language |
+| Python | Streamlit application and user interface |
 | Apache Spark | Distributed data processing |
 | Spark SQL | Batch analytics |
-| Spark Structured Streaming | Real-time stream processing |
+| Spark Structured Streaming | Stream processing |
+| Apache Kafka | Data ingestion and message streaming |
+| Elasticsearch | Search engine and document indexing |
+| BM25 | Information retrieval ranking |
 | MinHash + LSH | Similarity detection |
-| Elasticsearch | Information retrieval and BM25 search |
+| HyperLogLog | Approximate distinct counting |
 | Streamlit | Interactive dashboard |
-| Jupyter Notebook | Data exploration and experimentation |
+| Docker | Running Kafka and Elasticsearch |
 | Git & GitHub | Version control and collaboration |
+
+## Application Features
+
+The Streamlit application has a home page and four main pages. The pages get their data from a small Scala search service and from the files written by the Spark jobs.
+
+### Discover & Search
+
+- Search academic research papers by all fields, title, abstract, author, or arXiv ID.
+- Retrieve and rank relevant documents using Elasticsearch and BM25, with category and year filters, sorting, and highlighted matches.
+- Explore paper details and metadata, with links to the arXiv abstract and PDF.
+
+### Research Trends
+
+- Analyze weekly and monthly research activity.
+- Explore scientific category distributions.
+- Identify growing research categories.
+- View streaming alerts and pipeline activity.
+
+### Similar Papers
+
+- Discover potentially similar research papers.
+- Explore document similarity results generated using MinHash and LSH.
+- View similarity-related information.
+
+### System Status
+
+- Check search service availability.
+- Monitor Elasticsearch connectivity.
+- View the number of indexed papers.
+- View a dataset overview, the batch/streaming split, analytics charts, and data-quality checks.
 
 ## Repository Structure
 
-```text
+text
 academic-research-intelligence-platform/
 │
-├── data/                  # Local datasets (not tracked by Git)
+├── app/
+│   ├── Home.py
+│   ├── lib/
+│   │   ├── es.py
+│   │   ├── style.py
+│   │   └── __init__.py
+│   └── pages/
+│       ├── 1_Discover_and_Search.py
+│       ├── 2_Research_Trends.py
+│       ├── 3_Similar_Papers.py
+│       └── 4_System_Status.py
 │
-├── docker/                # docker-compose.yml (Kafka + Elasticsearch)
+├── data/                              # local only, not tracked by Git
+│   ├── train-00000-of-00011.parquet
+│   ├── ...
+│   ├── clean_data/
+│   ├── output/
+│   │   └── data_profile.json
+│   ├── results/
+│   └── stream_checkpoint.txt
 │
-├── notebooks/             # Data exploration and experiments
+├── src/
+│   ├── main/
+│   │   ├── resources/
+│   │   │   └── elasticsearch/         # index mappings
+│   │   └── scala/
+│   │       ├── InspectDataset.scala
+│   │       ├── CleanDataset.scala
+│   │       ├── DataProfile.scala
+│   │       ├── CheckDataSplit.scala
+│   │       ├── BatchAnalytics.scala
+│   │       ├── LoadPapers.scala
+│   │       ├── PaperSearch.scala
+│   │       ├── SearchServer.scala
+│   │       ├── SimilarPapers.scala
+│   │       ├── SimilarityEvaluation.scala
+│   │       ├── SimilarPapersLookup.scala
+│   │       ├── SimilarPapersIndex.scala
+│   │       ├── FullCorpusSimilarPapers.scala
+│   │       ├── SimilarPapersIndexEvaluation.scala
+│   │       ├── HyperLogLogAuthors.scala
+│   │       └── streaming/
+│   │           ├── PapersProducer.scala
+│   │           ├── PipelineMetrics.scala
+│   │           ├── StreamToElastic.scala
+│   │           └── StreamWindows.scala
+│   └── test/
 │
-├── app/                   # Streamlit application (Python, UI only)
+├── docker/
+│   └── docker-compose.yml             # Kafka + Elasticsearch
 │
-├── src/                   # Main project source code (Scala + Spark)
-│
-├── scripts/               # Environment check script
-│
-├── deliverables/
-│   ├── report/            # Final project report
-│   ├── presentation/      # Presentation slides
-│   └── demo/              # Demo materials
+├── docs/                              # documentation of each component
+├── scripts/                           # environment check and test fixtures
+├── deliverables/                      # report, presentation, demo
 │
 ├── .env.example
 ├── .gitignore
-├── requirements.txt       # Streamlit UI dependencies only
+├── build.sbt
+├── requirements.txt
 └── README.md
-```
 
-## Agreed Versions
+
+*Note:* Generated datasets, analytical results, and streaming checkpoints are stored locally and are not necessarily tracked by Git.
+
+## Agreed Software Versions
 
 | Component | Version |
 |---|---|
 | Java | 21 |
 | Scala | 2.13.16 |
-| Spark | 4.0.1 |
+| Apache Spark | 4.0.1 |
 | SBT | 1.10.7 |
-| Kafka | 3.8.0 |
+| Apache Kafka | 3.8.0 |
 | Elasticsearch | 8.15.1 |
-| Python (UI only) | 3.12.10 |
+| Python | 3.12.10 |
 | Streamlit | 1.39.0 |
-| Plotly | 5.24.1 |
 
-Do not upgrade any of these in the middle of the project.
+These are the project development versions.
 
-## Setup (Windows)
+## Setup and Installation (Windows)
 
-All processing is written in **Scala + Apache Spark** and developed in IntelliJ IDEA with SBT. **Python is used only for the Streamlit UI.**
+### Prerequisites
 
-1. Install Java 21, SBT, Docker Desktop, Python 3.12.10, and IntelliJ IDEA with the Scala plugin.
-2. Check Java and Docker from PowerShell:
+Install the following tools:
 
-```
+- Java JDK 21
+- Scala 2.13.16
+- SBT 1.10.7
+- Python 3.12.10
+- Docker Desktop
+- IntelliJ IDEA with the Scala plugin
+
+Make sure Docker Desktop is running before starting the infrastructure.
+
+To check that Java and Docker are ready, run from PowerShell:
+
+powershell
 powershell -ExecutionPolicy Bypass -File scripts/1-setup-windows.ps1
-```
 
-## Run
 
-### 1. Start Kafka and Elasticsearch
+### 1. Clone the Repository
 
-Open Docker Desktop and wait until the engine is running, then:
+powershell
+git clone https://github.com/amrasmar27/academic-research-intelligence-platform.git
 
-```
+cd academic-research-intelligence-platform
+
+
+### 2. Start Kafka and Elasticsearch
+
+powershell
 docker compose -f docker/docker-compose.yml up -d
-```
 
-Check: `docker ps --filter name=arxivpulse` shows `arxivpulse-kafka` and `arxivpulse-es`, and http://localhost:9200 responds.
 
-Stop: `docker compose -f docker/docker-compose.yml down` (data stays in Docker volumes).
+Check the running containers:
 
-### 2. Run the Scala / Spark project
+powershell
+docker compose -f docker/docker-compose.yml ps
 
-From IntelliJ: open the project folder, let it import the SBT build, then run the main class you need with the Run button.
 
-From the terminal with SBT:
+Elasticsearch should respond at:
 
-```
+[http://localhost:9200](http://localhost:9200)
+
+To stop the infrastructure:
+
+powershell
+docker compose -f docker/docker-compose.yml down
+
+
+This command does not remove named Docker volumes.
+
+### 3. Build the Scala Project
+
+Open the project in IntelliJ IDEA and allow SBT to import the project dependencies.
+
+Alternatively, use PowerShell:
+
+powershell
 sbt compile
-sbt "runMain <MainClassName>"
-```
 
-### 3. Run the search service
 
-The Streamlit pages get their search results from a small Scala service (see `docs/search-api.md`). Start it in its own terminal while Elasticsearch is running:
+Run a Scala main class using:
 
-```
+powershell
+sbt "runMain MainClassName"
+
+
+Replace MainClassName with the required class.
+
+### 4. Prepare the Data and Run the Pipeline
+
+The dataset files and generated results are *not* in Git, so each team member must run the preparation jobs once on their own machine. Put the downloaded Parquet files in data/, then run the jobs in this order:
+
+| Step | Command | Result |
+|---|---|---|
+| 1 | sbt "runMain CleanDataset" | data/clean_data |
+| 2 | sbt "runMain BatchAnalytics" | data/results/ (including weekly_baseline) |
+| 3 | sbt "runMain LoadPapers data/clean_data" | batch papers in the Elasticsearch papers index |
+| 4 | sbt "runMain streaming.StreamToElastic" | streaming job running (leave it open) |
+| 5 | sbt "runMain streaming.StreamWindows" | alerts job running (leave it open) |
+| 6 | sbt "runMain streaming.PapersProducer" | streaming papers replayed into Kafka (--rate N sets papers per second) |
+
+Optional jobs:
+
+| Command | Purpose |
+|---|---|
+| sbt "runMain InspectDataset" | Inspection report on the raw data |
+| sbt "runMain DataProfile" | Writes data/output/data_profile.json for the System Status page |
+| sbt "runMain CheckDataSplit" | Prints the batch/streaming split |
+| sbt "runMain HyperLogLogAuthors" | Exact vs HyperLogLog distinct authors, written to data/results/hll_vs_exact |
+| sbt "runMain SimilarPapers data/clean_data data/results/similar_papers 50000" | Precomputed similar papers for a 50,000-paper sample |
+
+Each component is described in more detail in the docs/ folder.
+
+### 5. Start the Search Service
+
+With Elasticsearch running, start the Scala search service:
+
+powershell
 sbt "runMain SearchServer"
-```
 
-### 4. Run the Streamlit UI
 
-```
+The service exposes its health endpoint at:
+
+[http://localhost:8080/health](http://localhost:8080/health)
+
+### 6. Run the Streamlit Application
+
+Create and activate a Python virtual environment:
+
+powershell
 python -m venv .venv
+
 .venv\Scripts\activate
+
+
+Install the UI dependencies:
+
+powershell
 pip install -r requirements.txt
+
+
+Start the application:
+
+powershell
 streamlit run app/Home.py
-```
 
-### Data
 
-The arXiv Parquet files are downloaded locally into `data/` and are **not uploaded to GitHub**. Each member downloads them on their own machine.
+The application will be available at:
+
+[http://localhost:8501](http://localhost:8501)
+
+## Data and Generated Results
+
+The original dataset and generated data files are stored locally under data/.
+
+Important directories include:
+
+| Directory | Purpose |
+|---|---|
+| data/clean_data/ | Cleaned Parquet dataset |
+| data/output/ | Dataset profiling output |
+| data/results/ | Batch analytics and similarity results |
+| data/ | Local streaming checkpoint and source data |
+
+Dataset files and generated outputs are not included in the Git repository where excluded by .gitignore. Each team member must prepare the required local data before running the corresponding processing jobs.
 
 ## Project Status
 
-<ins>Currently in development.</ins>
+*Completed — December 2026*
 
-The repository structure and initial project configuration have been established. Dataset preparation, pipeline implementation, information retrieval, and dashboard development are planned next.
+The platform integrates large-scale academic data processing, Kafka-based streaming, Elasticsearch search, document similarity techniques, and an interactive dashboard.
+
+The completed implementation brings together the Big Data and Information Retrieval components in one integrated academic research platform.
 
 ## Team
 
-Developed as a university project at **An-Najah National University**.
+Developed as a university project at *An-Najah National University*.
+
+| Member | Responsibilities |
+|---|---|
+| Amr Asmar | Data inspection, cleaning, profiling and batch analytics; Kafka papers producer; System Status page |
+| Saif Abuzaror | Spark Structured Streaming (Elasticsearch upsert, weekly windows and alerts), pipeline metrics; Research Trends page |
+| Fathi Al Helo | HyperLogLog author counts; MinHash + LSH similar papers, its evaluation and full-corpus mode; Similar Papers page |
+| Mahmoud Al Adham | Elasticsearch mapping and batch loader, search logic and search service; Streamlit app shell; Discover & Search page |
 
 ## Acknowledgements
 
-- [arXiv](https://arxiv.org/) for providing open access to scientific research metadata.
-- [Hugging Face](https://huggingface.co/) for hosting the dataset snapshot.
+- [arXiv](https://arxiv.org/) for providing access to academic research metadata.
+- [Hugging Face](https://huggingface.co/) for hosting the [arXiv Metadata Snapshot](https://huggingface.co/datasets/librarian-bots/arxiv-metadata-snapshot) dataset.
